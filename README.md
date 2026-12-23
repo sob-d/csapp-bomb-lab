@@ -1,1 +1,272 @@
-# csapp-bomb-lab
+# CS:APP Bomb Lab
+
+รายวิชา 204437 ความปลอดภัยระบบคอมพิวเตอร์
+
+## สภาพแวดล้อมที่ใช้
+
+- GitHub Codespaces (2-core), Ubuntu 24.04.5 LTS, `x86_64`
+- GCC 13.3.0, GDB 15.1
+- ไฟล์ `bomb`: `ELF 64-bit LSB executable, x86-64, not stripped`
+
+```bash
+cd bomb
+chmod +x bomb
+file bomb
+```
+
+## วิธีรัน
+
+คำตอบของแต่ละด่านเก็บไว้ในไฟล์ `bomb/answers.txt` บรรทัดละด่าน
+
+```bash
+cd bomb
+./bomb answers.txt
+```
+
+ขั้นตอนพื้นฐานที่ใช้ใน GDB ทุกด่าน
+
+```
+gdb ./bomb
+break explode_bomb      # หยุดก่อนระเบิดทุกครั้ง ถ้าตอบผิดจะได้ไม่ระเบิดจริง
+break phase_N           # หยุดที่ต้นด่านที่กำลังวิเคราะห์
+run answers.txt         # ด่านที่ผ่านแล้วจะอ่านคำตอบจากไฟล์
+disassemble phase_N     # ดูคำสั่ง Assembly ของด่าน
+```
+
+## สรุปคำตอบ
+
+| ด่าน | คำตอบ | ผล |
+|---|---|---|
+| Phase 1 | `Border relations with Canada have never been better.` | ผ่าน |
+| Phase 2 | `1 2 4 8 16 32` | ผ่าน |
+| Phase 3 | _TODO_ | |
+| Phase 4 | _TODO_ | |
+| Phase 5 | _TODO_ | |
+| Phase 6 | _TODO_ | |
+
+---
+
+## Phase 1
+
+### คำสั่ง GDB ที่ใช้
+
+```
+(gdb) break explode_bomb
+(gdb) break phase_1
+(gdb) run
+hello
+Breakpoint 2, 0x0000000000400ee0 in phase_1 ()
+(gdb) disassemble phase_1
+```
+
+ผลลัพธ์
+
+```
+=> 0x400ee0 <+0>:   sub    $0x8,%rsp
+   0x400ee4 <+4>:   mov    $0x402400,%esi
+   0x400ee9 <+9>:   call   0x401338 <strings_not_equal>
+   0x400eee <+14>:  test   %eax,%eax
+   0x400ef0 <+16>:  je     0x400ef7 <phase_1+23>
+   0x400ef2 <+18>:  call   0x40143a <explode_bomb>
+   0x400ef7 <+23>:  add    $0x8,%rsp
+   0x400efb <+27>:  ret
+```
+
+### การวิเคราะห์
+
+- ใส่ `hello` เป็นคำตอบทดลอง เพื่อให้โปรแกรมเข้าไปหยุดที่ `phase_1` ก่อนจะตรวจคำตอบ
+- `+4: mov $0x402400,%esi` ใส่แอดเดรส `0x402400` ลงใน `%esi` ซึ่งเป็นอาร์กิวเมนต์ตัวที่ 2 ตาม calling convention ของ x86-64 ส่วนอาร์กิวเมนต์ตัวที่ 1 (`%rdi`) คือข้อความที่ผู้ใช้พิมพ์เข้ามา
+- `+9: call strings_not_equal` เปรียบเทียบข้อความทั้งสอง ถ้าเท่ากันจะคืนค่า 0 ใน `%eax`
+- `+14: test %eax,%eax` และ `+16: je` ถ้า `%eax == 0` จะกระโดดข้าม `explode_bomb` ไปที่ +23 ซึ่งเป็นการจบฟังก์ชันตามปกติ
+- **เงื่อนไขที่ต้องเป็นจริง:** ข้อความที่ป้อนต้องตรงกับข้อความที่แอดเดรส `0x402400` ทุกตัวอักษร
+
+ตรวจสอบข้อความในหน่วยความจำ
+
+```
+(gdb) x/s $rdi
+0x...:  "hello"
+(gdb) x/s 0x402400
+0x402400:  "Border relations with Canada have never been better."
+```
+
+`x/s $rdi` ยืนยันว่า `%rdi` คือข้อความที่ผู้ใช้ป้อน และ `x/s 0x402400` แสดงข้อความที่โปรแกรมนำมาเปรียบเทียบ
+
+หมายเหตุ: ครั้งแรกพิมพ์คำตอบโดยใส่เครื่องหมาย `" "` ไปด้วย ทำให้ไม่ผ่าน เพราะ `"` ที่ GDB แสดงเป็นเพียงตัวบอกขอบเขตของข้อความ ไม่ได้เป็นส่วนหนึ่งของข้อความ
+
+### คำตอบและผลการทดสอบ
+
+```
+Border relations with Canada have never been better.
+```
+
+```
+Phase 1 defused. How about the next one?
+```
+
+---
+
+## Phase 2
+
+### คำสั่ง GDB ที่ใช้
+
+```
+(gdb) break explode_bomb
+(gdb) break phase_2
+(gdb) run
+Border relations with Canada have never been better.
+1 2 3 4 5 6
+Breakpoint 3, 0x0000000000400efc in phase_2 ()
+(gdb) disassemble phase_2
+```
+
+ผลลัพธ์
+
+```
+=> 0x400efc <+0>:   push   %rbp
+   0x400efd <+1>:   push   %rbx
+   0x400efe <+2>:   sub    $0x28,%rsp
+   0x400f02 <+6>:   mov    %rsp,%rsi
+   0x400f05 <+9>:   call   0x40145c <read_six_numbers>
+   0x400f0a <+14>:  cmpl   $0x1,(%rsp)
+   0x400f0e <+18>:  je     0x400f30 <phase_2+52>
+   0x400f10 <+20>:  call   0x40143a <explode_bomb>
+   0x400f15 <+25>:  jmp    0x400f30 <phase_2+52>
+   0x400f17 <+27>:  mov    -0x4(%rbx),%eax
+   0x400f1a <+30>:  add    %eax,%eax
+   0x400f1c <+32>:  cmp    %eax,(%rbx)
+   0x400f1e <+34>:  je     0x400f25 <phase_2+41>
+   0x400f20 <+36>:  call   0x40143a <explode_bomb>
+   0x400f25 <+41>:  add    $0x4,%rbx
+   0x400f29 <+45>:  cmp    %rbp,%rbx
+   0x400f2c <+48>:  jne    0x400f17 <phase_2+27>
+   0x400f2e <+50>:  jmp    0x400f3c <phase_2+64>
+   0x400f30 <+52>:  lea    0x4(%rsp),%rbx
+   0x400f35 <+57>:  lea    0x18(%rsp),%rbp
+   0x400f3a <+62>:  jmp    0x400f17 <phase_2+27>
+   0x400f3c <+64>:  add    $0x28,%rsp
+   0x400f40 <+68>:  pop    %rbx
+   0x400f41 <+69>:  pop    %rbp
+   0x400f42 <+70>:  ret
+```
+
+### การวิเคราะห์
+
+แบ่งโค้ดเป็น 3 ส่วน
+
+**1. อ่านข้อมูล (+0 ถึง +9)**
+`sub $0x28,%rsp` จองพื้นที่บน stack แล้ว `mov %rsp,%rsi` ส่งแอดเดรสนั้นให้ `read_six_numbers` ดังนั้นคำตอบต้องเป็นตัวเลข 6 ตัว เก็บเป็น `int` ขนาด 4 ไบต์เรียงกันใน stack: ตัวที่ 1 อยู่ที่ `(%rsp)`, ตัวที่ 2 อยู่ที่ `4(%rsp)`, ..., ตัวที่ 6 อยู่ที่ `0x14(%rsp)`
+
+**2. ตรวจตัวแรก (+14 ถึง +20)**
+`cmpl $0x1,(%rsp)` เทียบตัวที่ 1 กับ 1 ถ้าไม่เท่ากันจะเรียก `explode_bomb`
+→ **เงื่อนไขที่ 1: ตัวแรกต้องเป็น 1**
+
+**3. ลูปตรวจตัวที่ 2–6 (+27 ถึง +62)**
+- `+52: lea 0x4(%rsp),%rbx` ให้ `%rbx` ชี้ไปที่ตัวที่ 2
+- `+57: lea 0x18(%rsp),%rbp` ให้ `%rbp` ชี้ไปที่ตำแหน่งถัดจากตัวที่ 6 (0x18 = 24 = 6 × 4) ใช้เป็นจุดหยุดลูป
+- `+27: mov -0x4(%rbx),%eax` อ่านตัวก่อนหน้า
+- `+30: add %eax,%eax` คูณสองด้วยการบวกตัวเอง
+- `+32: cmp %eax,(%rbx)` เทียบกับตัวปัจจุบัน ถ้าไม่เท่ากันจะระเบิด
+- `+41: add $0x4,%rbx` เลื่อนไปตัวถัดไป และวนจนกว่า `%rbx == %rbp`
+
+→ **เงื่อนไขที่ 2: ตัวที่ i ต้องเท่ากับ 2 × ตัวที่ (i−1)**
+
+เขียนเป็นโค้ด C ได้ประมาณนี้
+
+```c
+int a[6];
+read_six_numbers(input, a);
+if (a[0] != 1) explode_bomb();
+for (int i = 1; i < 6; i++)
+    if (a[i] != a[i-1] + a[i-1]) explode_bomb();
+```
+
+ลำดับที่ได้คือ 1 → 2 → 4 → 8 → 16 → 32 (ยกกำลังสองตั้งแต่ 2⁰ ถึง 2⁵)
+
+ตรวจค่าที่อ่านเข้ามาใน stack หลังจาก `read_six_numbers` ทำงานเสร็จ
+
+```
+(gdb) nexti 5
+(gdb) x/6dw $rsp
+```
+
+`x/6dw` แสดง 6 ค่า (`6`) เป็นเลขฐานสิบ (`d`) ขนาด 4 ไบต์ต่อค่า (`w`) ใช้ยืนยันว่าตัวเลขเรียงอยู่ใน stack ตามที่วิเคราะห์ไว้
+
+### คำตอบและผลการทดสอบ
+
+```
+1 2 4 8 16 32
+```
+
+```
+That's number 2.  Keep going!
+```
+
+---
+
+## Phase 3
+
+### คำสั่ง GDB ที่ใช้
+
+```
+(gdb) break phase_3
+(gdb) run answers.txt
+(gdb) disassemble phase_3
+```
+
+_TODO: ใส่ผลลัพธ์ disassemble และคำสั่งอื่นที่ใช้จริง_
+
+### การวิเคราะห์
+
+_TODO: รูปแบบของข้อมูลนำเข้า (ดู format string ที่ส่งให้ `sscanf` ด้วย `x/s`), เงื่อนไขที่ทำให้ระเบิด, และเงื่อนไขที่ต้องเป็นจริง_
+
+### คำตอบและผลการทดสอบ
+
+_TODO_
+
+---
+
+## Phase 4
+
+### คำสั่ง GDB ที่ใช้
+
+_TODO_
+
+### การวิเคราะห์
+
+_TODO_
+
+### คำตอบและผลการทดสอบ
+
+_TODO_
+
+---
+
+## Phase 5
+
+### คำสั่ง GDB ที่ใช้
+
+_TODO_
+
+### การวิเคราะห์
+
+_TODO_
+
+### คำตอบและผลการทดสอบ
+
+_TODO_
+
+---
+
+## Phase 6
+
+### คำสั่ง GDB ที่ใช้
+
+_TODO_
+
+### การวิเคราะห์
+
+_TODO_
+
+### คำตอบและผลการทดสอบ
+
+_TODO_
