@@ -41,7 +41,7 @@ disassemble phase_N     # ดูคำสั่ง Assembly ของด่า�
 | Phase 2 | `1 2 4 8 16 32` | ผ่าน |
 | Phase 3 | `0 207` | ผ่าน |
 | Phase 4 | `7 0` | ผ่าน |
-| Phase 5 | _TODO_ | |
+| Phase 5 | `ionefg` | ผ่าน |
 | Phase 6 | _TODO_ | |
 
 ---
@@ -441,15 +441,121 @@ So you got that one.  Try this one.
 
 ### คำสั่ง GDB ที่ใช้
 
-_TODO_
+```
+(gdb) break explode_bomb
+(gdb) break phase_5
+(gdb) run answers.txt
+(gdb) disassemble phase_5
+(gdb) x/s 0x4024b0
+(gdb) x/s 0x40245e
+```
+
+ผลลัพธ์
+
+```
+=> 0x401062 <+0>:   push   %rbx
+   0x401063 <+1>:   sub    $0x20,%rsp
+   0x401067 <+5>:   mov    %rdi,%rbx
+   0x40106a <+8>:   mov    %fs:0x28,%rax
+   0x401073 <+17>:  mov    %rax,0x18(%rsp)
+   0x401078 <+22>:  xor    %eax,%eax
+   0x40107a <+24>:  call   0x40131b <string_length>
+   0x40107f <+29>:  cmp    $0x6,%eax
+   0x401082 <+32>:  je     0x4010d2 <phase_5+112>
+   0x401084 <+34>:  call   0x40143a <explode_bomb>
+   0x401089 <+39>:  jmp    0x4010d2 <phase_5+112>
+   0x40108b <+41>:  movzbl (%rbx,%rax,1),%ecx
+   0x40108f <+45>:  mov    %cl,(%rsp)
+   0x401092 <+48>:  mov    (%rsp),%rdx
+   0x401096 <+52>:  and    $0xf,%edx
+   0x401099 <+55>:  movzbl 0x4024b0(%rdx),%edx
+   0x4010a0 <+62>:  mov    %dl,0x10(%rsp,%rax,1)
+   0x4010a4 <+66>:  add    $0x1,%rax
+   0x4010a8 <+70>:  cmp    $0x6,%rax
+   0x4010ac <+74>:  jne    0x40108b <phase_5+41>
+   0x4010ae <+76>:  movb   $0x0,0x16(%rsp)
+   0x4010b3 <+81>:  mov    $0x40245e,%esi
+   0x4010b8 <+86>:  lea    0x10(%rsp),%rdi
+   0x4010bd <+91>:  call   0x401338 <strings_not_equal>
+   0x4010c2 <+96>:  test   %eax,%eax
+   0x4010c4 <+98>:  je     0x4010d9 <phase_5+119>
+   0x4010c6 <+100>: call   0x40143a <explode_bomb>
+   0x4010cb <+105>: nopl   0x0(%rax,%rax,1)
+   0x4010d0 <+110>: jmp    0x4010d9 <phase_5+119>
+   0x4010d2 <+112>: mov    $0x0,%eax
+   0x4010d7 <+117>: jmp    0x40108b <phase_5+41>
+   0x4010d9 <+119>: mov    0x18(%rsp),%rax
+   0x4010de <+124>: xor    %fs:0x28,%rax
+   0x4010e7 <+133>: je     0x4010ee <phase_5+140>
+   0x4010e9 <+135>: call   0x400b30 <__stack_chk_fail@plt>
+   0x4010ee <+140>: add    $0x20,%rsp
+   0x4010f2 <+144>: pop    %rbx
+   0x4010f3 <+145>: ret
+```
+
+ตรวจข้อมูลในหน่วยความจำ
+
+```
+(gdb) x/s 0x4024b0
+0x4024b0 <array.3449>:  "maduiersnfotvbylSo you think you can stop the bomb with ctrl-c, do you?"
+(gdb) x/s 0x40245e
+0x40245e:  "flyers"
+```
+
+`array.3449` เป็นอาร์เรย์ขนาด 16 ตัวอักษรที่ไม่มี `\0` ปิดท้าย GDB จึงแสดงข้อความถัดไปต่อกันมาด้วย ส่วนที่ใช้จริงคือ 16 ตัวแรก `maduiersnfotvbyl`
 
 ### การวิเคราะห์
 
-_TODO_
+**1. ตรวจความยาว (+24 ถึง +34)**
+`string_length` ต้องคืนค่า 6 → **เงื่อนไขที่ 1: ข้อความยาว 6 ตัวอักษร**
+(`%fs:0x28` ที่ +8 และ +124 เป็น stack canary ไม่เกี่ยวกับเงื่อนไขของด่าน)
+
+**2. ลูปแปลงตัวอักษร (+41 ถึง +74)**
+`%rax` เป็นตัวนับ i จาก 0 ถึง 5
+- `movzbl (%rbx,%rax,1),%ecx` อ่านตัวอักษรที่ i ของข้อความที่ป้อน
+- `and $0xf,%edx` เก็บเฉพาะ 4 บิตล่าง (ค่า 0–15)
+- `movzbl 0x4024b0(%rdx),%edx` ใช้ค่านั้นเป็น index ในอาร์เรย์ `maduiersnfotvbyl`
+- `mov %dl,0x10(%rsp,%rax,1)` เก็บผลไว้ในบัฟเฟอร์ใหม่ที่ `0x10(%rsp)`
+
+**3. เปรียบเทียบ (+76 ถึง +100)**
+ปิดบัฟเฟอร์ด้วย `\0` แล้วเทียบกับ `0x40245e` = `"flyers"`
+→ **เงื่อนไขที่ 2: `array[input[i] & 0xf]` ต้องสะกดได้ `flyers`**
+
+```c
+char out[7];
+for (int i = 0; i < 6; i++)
+    out[i] = array[input[i] & 0xf];
+out[6] = '\0';
+if (strings_not_equal(out, "flyers")) explode_bomb();
+```
+
+**4. หา index ที่ต้องการ**
+
+```
+index:  0 1 2 3 4 5 6 7 8 9 a b c d e f
+array:  m a d u i e r s n f o t v b y l
+```
+
+| ตัวที่ต้องการ | index | ตัวอักษร ASCII ที่ 4 บิตล่างตรงกัน |
+|---|---|---|
+| `f` | 9 (`0x9`) | `i` = `0x69` |
+| `l` | 15 (`0xf`) | `o` = `0x6f` |
+| `y` | 14 (`0xe`) | `n` = `0x6e` |
+| `e` | 5 (`0x5`) | `e` = `0x65` |
+| `r` | 6 (`0x6`) | `f` = `0x66` |
+| `s` | 7 (`0x7`) | `g` = `0x67` |
+
+เลือกใช้ตัวพิมพ์เล็กในช่วง `0x60`–`0x6f` เพราะ 4 บิตล่างตรงกับ index พอดี (คำตอบอื่นที่ใช้ได้ก็มี เช่น `)/.%&'` หรือ `IONEFG` เพราะ 4 บิตล่างเหมือนกัน)
 
 ### คำตอบและผลการทดสอบ
 
-_TODO_
+```
+ionefg
+```
+
+```
+Good work!  On to the next...
+```
 
 ---
 
