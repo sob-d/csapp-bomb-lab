@@ -39,7 +39,7 @@ disassemble phase_N     # ดูคำสั่ง Assembly ของด่า�
 |---|---|---|
 | Phase 1 | `Border relations with Canada have never been better.` | ผ่าน |
 | Phase 2 | `1 2 4 8 16 32` | ผ่าน |
-| Phase 3 | _TODO_ | |
+| Phase 3 | `0 207` | ผ่าน |
 | Phase 4 | _TODO_ | |
 | Phase 5 | _TODO_ | |
 | Phase 6 | _TODO_ | |
@@ -208,20 +208,120 @@ That's number 2.  Keep going!
 ### คำสั่ง GDB ที่ใช้
 
 ```
+(gdb) break explode_bomb
 (gdb) break phase_3
 (gdb) run answers.txt
 (gdb) disassemble phase_3
 ```
 
-_TODO: ใส่ผลลัพธ์ disassemble และคำสั่งอื่นที่ใช้จริง_
+ผลลัพธ์
+
+```
+=> 0x400f43 <+0>:   sub    $0x18,%rsp
+   0x400f47 <+4>:   lea    0xc(%rsp),%rcx
+   0x400f4c <+9>:   lea    0x8(%rsp),%rdx
+   0x400f51 <+14>:  mov    $0x4025cf,%esi
+   0x400f56 <+19>:  mov    $0x0,%eax
+   0x400f5b <+24>:  call   0x400bf0 <__isoc99_sscanf@plt>
+   0x400f60 <+29>:  cmp    $0x1,%eax
+   0x400f63 <+32>:  jg     0x400f6a <phase_3+39>
+   0x400f65 <+34>:  call   0x40143a <explode_bomb>
+   0x400f6a <+39>:  cmpl   $0x7,0x8(%rsp)
+   0x400f6f <+44>:  ja     0x400fad <phase_3+106>
+   0x400f71 <+46>:  mov    0x8(%rsp),%eax
+   0x400f75 <+50>:  jmp    *0x402470(,%rax,8)
+   0x400f7c <+57>:  mov    $0xcf,%eax
+   0x400f81 <+62>:  jmp    0x400fbe <phase_3+123>
+   0x400f83 <+64>:  mov    $0x2c3,%eax
+   0x400f88 <+69>:  jmp    0x400fbe <phase_3+123>
+   0x400f8a <+71>:  mov    $0x100,%eax
+   0x400f8f <+76>:  jmp    0x400fbe <phase_3+123>
+   0x400f91 <+78>:  mov    $0x185,%eax
+   0x400f96 <+83>:  jmp    0x400fbe <phase_3+123>
+   0x400f98 <+85>:  mov    $0xce,%eax
+   0x400f9d <+90>:  jmp    0x400fbe <phase_3+123>
+   0x400f9f <+92>:  mov    $0x2aa,%eax
+   0x400fa4 <+97>:  jmp    0x400fbe <phase_3+123>
+   0x400fa6 <+99>:  mov    $0x147,%eax
+   0x400fab <+104>: jmp    0x400fbe <phase_3+123>
+   0x400fad <+106>: call   0x40143a <explode_bomb>
+   0x400fb2 <+111>: mov    $0x0,%eax
+   0x400fb7 <+116>: jmp    0x400fbe <phase_3+123>
+   0x400fb9 <+118>: mov    $0x137,%eax
+   0x400fbe <+123>: cmp    0xc(%rsp),%eax
+   0x400fc2 <+127>: je     0x400fc9 <phase_3+134>
+   0x400fc4 <+129>: call   0x40143a <explode_bomb>
+   0x400fc9 <+134>: add    $0x18,%rsp
+   0x400fcd <+138>: ret
+```
+
+ตรวจ format string และตาราง jump table
+
+```
+(gdb) x/s 0x4025cf
+0x4025cf:  "%d %d"
+(gdb) x/8gx 0x402470
+0x402470:  0x0000000000400f7c  0x0000000000400fb9
+0x402480:  0x0000000000400f83  0x0000000000400f8a
+0x402490:  0x0000000000400f91  0x0000000000400f98
+0x4024a0:  0x0000000000400f9f  0x0000000000400fa6
+```
 
 ### การวิเคราะห์
 
-_TODO: รูปแบบของข้อมูลนำเข้า (ดู format string ที่ส่งให้ `sscanf` ด้วย `x/s`), เงื่อนไขที่ทำให้ระเบิด, และเงื่อนไขที่ต้องเป็นจริง_
+**1. รูปแบบข้อมูลนำเข้า (+0 ถึง +34)**
+`sscanf` รับอาร์กิวเมนต์ `%rdi` = ข้อความที่ป้อน, `%esi` = format string ที่ `0x4025cf`, `%rdx` = `0x8(%rsp)`, `%rcx` = `0xc(%rsp)` ใช้ `x/s 0x4025cf` ได้ `"%d %d"` แปลว่าต้องป้อนจำนวนเต็ม 2 ตัว ตัวแรก (เรียกว่า `x`) เก็บที่ `0x8(%rsp)` ตัวที่สอง (`y`) เก็บที่ `0xc(%rsp)`
+`cmp $0x1,%eax; jg` ถ้า `sscanf` อ่านได้ไม่เกิน 1 ตัวจะระเบิด → **ต้องป้อนตัวเลข 2 ตัว**
+
+**2. ตรวจช่วงของ x (+39 ถึง +44)**
+`cmpl $0x7,0x8(%rsp); ja` เป็นการเปรียบเทียบแบบ unsigned ถ้า `x > 7` (รวมถึงค่าติดลบซึ่งเมื่อมองเป็น unsigned จะมีค่ามาก) จะกระโดดไป `explode_bomb`
+→ **เงื่อนไขที่ 1: 0 ≤ x ≤ 7**
+
+**3. switch ผ่าน jump table (+46 ถึง +118)**
+`jmp *0x402470(,%rax,8)` กระโดดไปยังแอดเดรสที่เก็บในตาราง `0x402470 + 8*x` นี่คือรูปแบบที่คอมไพเลอร์สร้างจากคำสั่ง `switch` ใช้ `x/8gx 0x402470` อ่านตาราง 8 ช่อง แล้วจับคู่กับ disassembly ได้ดังนี้
+
+| x | แอดเดรสปลายทาง | ค่าที่ใส่ใน `%eax` | ฐานสิบ |
+|---|---|---|---|
+| 0 | `0x400f7c` | `0xcf` | 207 |
+| 1 | `0x400fb9` | `0x137` | 311 |
+| 2 | `0x400f83` | `0x2c3` | 707 |
+| 3 | `0x400f8a` | `0x100` | 256 |
+| 4 | `0x400f91` | `0x185` | 389 |
+| 5 | `0x400f98` | `0xce` | 206 |
+| 6 | `0x400f9f` | `0x2aa` | 682 |
+| 7 | `0x400fa6` | `0x147` | 327 |
+
+**4. ตรวจ y (+123 ถึง +129)**
+`cmp 0xc(%rsp),%eax; je` ถ้า `y` เท่ากับค่าที่ได้จาก switch จึงผ่าน
+→ **เงื่อนไขที่ 2: y ต้องเท่ากับค่าในตารางของ x**
+
+เขียนเป็นโค้ด C ได้ประมาณนี้
+
+```c
+int x, y;
+if (sscanf(input, "%d %d", &x, &y) <= 1) explode_bomb();
+int v;
+switch (x) {
+    case 0: v = 207; break;  case 1: v = 311; break;
+    case 2: v = 707; break;  case 3: v = 256; break;
+    case 4: v = 389; break;  case 5: v = 206; break;
+    case 6: v = 682; break;  case 7: v = 327; break;
+    default: explode_bomb();
+}
+if (v != y) explode_bomb();
+```
+
+ด่านนี้มีคำตอบได้ 8 คู่ เลือก `x = 0` ซึ่งกระโดดไป `0x400f7c` และได้ `0xcf = 207`
 
 ### คำตอบและผลการทดสอบ
 
-_TODO_
+```
+0 207
+```
+
+```
+Halfway there!
+```
 
 ---
 
