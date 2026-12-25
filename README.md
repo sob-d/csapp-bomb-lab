@@ -40,7 +40,7 @@ disassemble phase_N     # ดูคำสั่ง Assembly ของด่า�
 | Phase 1 | `Border relations with Canada have never been better.` | ผ่าน |
 | Phase 2 | `1 2 4 8 16 32` | ผ่าน |
 | Phase 3 | `0 207` | ผ่าน |
-| Phase 4 | _TODO_ | |
+| Phase 4 | `7 0` | ผ่าน |
 | Phase 5 | _TODO_ | |
 | Phase 6 | _TODO_ | |
 
@@ -329,15 +329,111 @@ Halfway there!
 
 ### คำสั่ง GDB ที่ใช้
 
-_TODO_
+```
+(gdb) break explode_bomb
+(gdb) break phase_4
+(gdb) run answers.txt
+(gdb) disassemble phase_4
+(gdb) disassemble func4
+(gdb) x/s 0x4025cf
+```
+
+ผลลัพธ์ `phase_4`
+
+```
+=> 0x40100c <+0>:   sub    $0x18,%rsp
+   0x401010 <+4>:   lea    0xc(%rsp),%rcx
+   0x401015 <+9>:   lea    0x8(%rsp),%rdx
+   0x40101a <+14>:  mov    $0x4025cf,%esi
+   0x40101f <+19>:  mov    $0x0,%eax
+   0x401024 <+24>:  call   0x400bf0 <__isoc99_sscanf@plt>
+   0x401029 <+29>:  cmp    $0x2,%eax
+   0x40102c <+32>:  jne    0x401035 <phase_4+41>
+   0x40102e <+34>:  cmpl   $0xe,0x8(%rsp)
+   0x401033 <+39>:  jbe    0x40103a <phase_4+46>
+   0x401035 <+41>:  call   0x40143a <explode_bomb>
+   0x40103a <+46>:  mov    $0xe,%edx
+   0x40103f <+51>:  mov    $0x0,%esi
+   0x401044 <+56>:  mov    0x8(%rsp),%edi
+   0x401048 <+60>:  call   0x400fce <func4>
+   0x40104d <+65>:  test   %eax,%eax
+   0x40104f <+67>:  jne    0x401058 <phase_4+76>
+   0x401051 <+69>:  cmpl   $0x0,0xc(%rsp)
+   0x401056 <+74>:  je     0x40105d <phase_4+81>
+   0x401058 <+76>:  call   0x40143a <explode_bomb>
+   0x40105d <+81>:  add    $0x18,%rsp
+   0x401061 <+85>:  ret
+```
+
+ผลลัพธ์ `func4`
+
+```
+   0x400fce <+0>:   sub    $0x8,%rsp
+   0x400fd2 <+4>:   mov    %edx,%eax
+   0x400fd4 <+6>:   sub    %esi,%eax
+   0x400fd6 <+8>:   mov    %eax,%ecx
+   0x400fd8 <+10>:  shr    $0x1f,%ecx
+   0x400fdb <+13>:  add    %ecx,%eax
+   0x400fdd <+15>:  sar    $1,%eax
+   0x400fdf <+17>:  lea    (%rax,%rsi,1),%ecx
+   0x400fe2 <+20>:  cmp    %edi,%ecx
+   0x400fe4 <+22>:  jle    0x400ff2 <func4+36>
+   0x400fe6 <+24>:  lea    -0x1(%rcx),%edx
+   0x400fe9 <+27>:  call   0x400fce <func4>
+   0x400fee <+32>:  add    %eax,%eax
+   0x400ff0 <+34>:  jmp    0x401007 <func4+57>
+   0x400ff2 <+36>:  mov    $0x0,%eax
+   0x400ff7 <+41>:  cmp    %edi,%ecx
+   0x400ff9 <+43>:  jge    0x401007 <func4+57>
+   0x400ffb <+45>:  lea    0x1(%rcx),%esi
+   0x400ffe <+48>:  call   0x400fce <func4>
+   0x401003 <+53>:  lea    0x1(%rax,%rax,1),%eax
+   0x401007 <+57>:  add    $0x8,%rsp
+   0x40100b <+61>:  ret
+```
 
 ### การวิเคราะห์
 
-_TODO_
+**1. รูปแบบข้อมูลนำเข้า**
+ใช้ format string เดียวกับ Phase 3 (`0x4025cf` = `"%d %d"`) ได้ `x` ที่ `0x8(%rsp)` และ `y` ที่ `0xc(%rsp)` และ `cmp $0x2,%eax; jne` บังคับว่าต้องอ่านได้ครบ 2 ตัวพอดี
+
+**2. ตรวจช่วงของ x (+34 ถึง +39)**
+`cmpl $0xe,0x8(%rsp); jbe` (unsigned) → **เงื่อนไขที่ 1: 0 ≤ x ≤ 14**
+
+**3. เรียก func4 (+46 ถึง +67)**
+เรียก `func4(x, 0, 14)` ตาม calling convention (`%edi` = x, `%esi` = 0, `%edx` = 14) แล้ว `test %eax,%eax; jne` ถ้าผลลัพธ์ไม่ใช่ 0 จะระเบิด
+→ **เงื่อนไขที่ 2: func4(x, 0, 14) == 0**
+
+**4. ตรวจ y (+69 ถึง +74)**
+`cmpl $0x0,0xc(%rsp); je` → **เงื่อนไขที่ 3: y == 0**
+
+**5. แปล func4 กลับเป็น C**
+- `+4` ถึง `+15`: `eax = (hi - lo)` แล้วบวก sign bit (`shr $0x1f`) ก่อน `sar $1` เป็นเทคนิคหารด้วย 2 แบบปัดเข้าหา 0 สำหรับเลขติดลบ ได้ `(hi - lo) / 2`
+- `+17`: `mid = lo + (hi - lo) / 2`
+- ถ้า `mid > x` เรียกซ้ำฝั่งซ้าย `func4(x, lo, mid-1)` แล้วคูณ 2
+- ถ้า `mid < x` เรียกซ้ำฝั่งขวา `func4(x, mid+1, hi)` แล้วได้ `2*ผลลัพธ์ + 1`
+- ถ้า `mid == x` คืนค่า 0
+
+```c
+int func4(int x, int lo, int hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (mid > x)  return 2 * func4(x, lo, mid - 1);
+    if (mid < x)  return 2 * func4(x, mid + 1, hi) + 1;
+    return 0;
+}
+```
+
+func4 คือ binary search ในช่วง 0–14 ที่คืนค่าเป็น "เส้นทาง" (เลี้ยวขวาเพิ่ม 1 บิต) จะได้ 0 ก็ต่อเมื่อเส้นทางไม่เคยเลี้ยวขวาเลย การเรียกครั้งแรก `mid = 0 + 14/2 = 7` ถ้า `x = 7` จะตรงกับ `mid` ทันทีและคืนค่า 0 ไล่ค่าอื่นได้ว่า x ที่ให้ผลเป็น 0 คือ 7, 3, 1, 0 (เลี้ยวซ้ายอย่างเดียว) เลือก `x = 7`
 
 ### คำตอบและผลการทดสอบ
 
-_TODO_
+```
+7 0
+```
+
+```
+So you got that one.  Try this one.
+```
 
 ---
 
