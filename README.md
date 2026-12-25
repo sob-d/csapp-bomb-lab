@@ -761,3 +761,19 @@ for (struct node *n = p[0]; n->next; n = n->next)
 ```
 Congratulations! You've defused the bomb!
 ```
+
+---
+
+## ผลการทดสอบรวม
+
+```
+$ ./bomb answers.txt
+Welcome to my fiendish little bomb. You have 6 phases with
+which to blow yourself up. Have a nice day!
+Phase 1 defused. How about the next one?
+That's number 2.  Keep going!
+Halfway there!
+So you got that one.  Try this one.
+Good work!  On to the next...
+Congratulations! You've defused the bomb!
+```
